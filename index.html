@@ -1,0 +1,1061 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GYM Zeta">
+<meta name="theme-color" content="#060708">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<title>GYM by Zeta</title>
+<style>
+html{background:#060708}
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font:14px/1.4 system-ui,-apple-system,sans-serif}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans+Condensed:wght@500;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: one-screen app. Header with settings, Row 1 = stopwatch + controls,
+   Row 2 = set counter + rest countdown, then set log.
+   Colours are user-adjustable tokens, saved on the phone. Plate colours as defaults. */
+:root{
+  color-scheme: dark;
+  --bg:#121416;          /* εφαρμογή: φόντο */
+  --panel:#1c1f22;       /* εφαρμογή: πλαίσια */
+  --fg:#eef0ee;          /* εφαρμογή: κείμενο */
+  --watch-bg:#1c1f22;    /* χρονόμετρο: φόντο */
+  --watch-fg:#f2c230;    /* χρονόμετρο: ψηφία */
+  --c-watch:#f2c230;     /* χρονόμετρο: χρώμα */
+  --c-sets:#2fae66;      /* σετ */
+  --c-rest:#2f7fe0;      /* διάλειμμα */
+  --c-total:#e0413a;     /* συνολικός χρόνος */
+  --c-int:#b06ef0;       /* διάστημα */
+  --c-work:#ff7a1a;      /* άσκηση */
+  --c-break:#2fc4b2;     /* ανάπαυση */
+  --line:color-mix(in srgb,var(--fg) 14%,var(--bg));
+  --muted:color-mix(in srgb,var(--fg) 58%,var(--bg));
+  --go:#2fae66; --hold:#f2c230; --stop:#e0413a;
+  --ui:"Fira Sans Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+  --num:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{
+  background:var(--bg);color:var(--fg);font-family:var(--ui);
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:12px 16px;box-sizing:border-box;
+  -webkit-tap-highlight-color:transparent;user-select:none;
+}
+.app{min-height:100%;max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.page{display:grid;gap:12px;align-content:start}
+.tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px}
+.tab{background:transparent;color:var(--muted);min-width:0;padding:8px 14px;font-size:.9rem}
+.tab[aria-selected="true"]{background:var(--fg);color:var(--bg)}
+@media (max-width:400px){.b-icon .lbl{display:none}}
+
+/* Header buttons + language menu */
+.top{flex-wrap:wrap;gap:8px}
+.hbtns{display:flex;gap:8px;align-items:center;margin-left:auto}
+.tab{padding:8px 11px}
+.langwrap{position:relative}
+#voiceBtn .mute{display:none}
+#voiceBtn[aria-pressed="false"] .mute{display:inline}
+#voiceBtn[aria-pressed="false"] .wave{display:none}
+#voiceBtn[aria-pressed="false"]{color:var(--muted)}
+.b-icon .code{font-family:var(--num);font-size:.8rem}
+.langmenu{position:absolute;inset-inline-end:0;top:calc(100% + 6px);z-index:15;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;display:flex;flex-direction:column;min-width:180px;box-shadow:0 12px 30px color-mix(in srgb,#000 45%,transparent)}
+.langmenu button{background:transparent;color:var(--fg);text-transform:none;letter-spacing:0;font-weight:700;min-width:0;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:1rem;border-radius:8px}
+.langmenu button[aria-checked="true"]{background:color-mix(in srgb,var(--fg) 12%,transparent)}
+.langmenu small{color:var(--muted);font-family:var(--num);font-size:.8rem}
+
+/* Right-to-left (Arabic): keep times and step buttons reading left to right */
+[dir="rtl"] .num,[dir="rtl"] .steps button,[dir="rtl"] #setMinus{direction:ltr;unicode-bidi:isolate}
+:root[lang="ar"] *{letter-spacing:0!important}
+
+/* Splash screen with logo */
+.splash{position:fixed;inset:0;z-index:50;background:#060708;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;transition:opacity .5s,visibility .5s;cursor:pointer}
+.splash.out{opacity:0;visibility:hidden}
+.splash img{width:min(64vw,300px);height:auto;animation:logoIn .8s cubic-bezier(.2,.8,.2,1) both}
+@keyframes logoIn{from{opacity:0;transform:scale(.86)}}
+.splash .bar{width:min(46vw,200px);height:4px;border-radius:2px;background:#1b1f24;overflow:hidden}
+.splash .bar i{display:block;height:100%;width:0;background:#1e8ff0;animation:load 1.5s ease-out forwards}
+@keyframes load{to{width:100%}}
+.splash .ver{font-family:var(--num);font-size:.85rem;color:#6b7480;letter-spacing:.08em;min-height:1.2em}
+.splash .ver.new{color:#1e8ff0;font-weight:700}
+@media (prefers-reduced-motion:reduce){.splash img,.splash .bar i{animation:none}.splash .bar i{width:100%}}
+
+/* Exercise log page */
+input{user-select:text}
+.form{border-top:4px solid var(--c-sets)}
+.field{display:flex;flex-direction:column;gap:6px}
+.form input{font:inherit;font-size:1.05rem;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;box-sizing:border-box;min-width:0}
+.form input:focus-visible{outline:2px solid var(--c-sets);outline-offset:1px}
+.frow{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.frow input{width:auto}
+.sethead,.setrow{display:grid;grid-template-columns:2.2em 1fr 1fr 40px;gap:8px;align-items:center}
+.sethead{font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+#setRows{display:flex;flex-direction:column;gap:8px}
+.setrow .n{text-align:center;color:var(--c-sets)}
+.x{background:transparent;color:var(--muted);border:1px solid var(--line);min-width:0;padding:8px 0;font-size:1.1rem}
+.prev{font-size:.9rem;color:var(--muted);background:var(--bg);border-radius:10px;padding:8px 10px;line-height:1.4}
+.link{background:none;border:0;padding:4px 0;min-width:0;color:var(--c-rest);font-size:.85rem;text-transform:none;letter-spacing:0;font-weight:700}
+.link.danger{color:var(--stop)}
+.msg{font-size:.9rem;color:var(--c-sets);min-height:1.2em}
+.msg.err{color:var(--stop)}
+.history{display:flex;flex-direction:column;gap:16px}
+.day{display:flex;flex-direction:column;gap:8px}
+.dayhead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:700;font-size:.95rem}
+.dayhead .num{color:var(--muted);font-size:.85rem;font-weight:500}
+.ex{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.exhead{display:flex;justify-content:space-between;gap:8px}
+.exhead b{font-size:1.05rem;min-width:0;overflow-wrap:anywhere}
+.exhead span{color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:.9rem;display:flex;gap:6px;font-weight:500}
+.chip i{font-style:normal;color:var(--c-sets)}
+.exact{display:flex;justify-content:space-between}
+.empty-log{color:var(--muted);text-align:center;padding:24px 12px;line-height:1.5;border:1px dashed var(--line);border-radius:12px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.top h1{margin:0;font-size:1.05rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.label{font-size:.82rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--c,var(--muted))}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:700;line-height:1;letter-spacing:-.02em}
+
+/* Row 1 */
+.watch{background:var(--watch-bg);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;border-top:4px solid var(--c-watch)}
+.watch .label{color:color-mix(in srgb,var(--watch-fg) 55%,var(--watch-bg))}
+.watch .time{font-size:clamp(2.4rem,13vw,4.4rem);margin-top:8px;color:color-mix(in srgb,var(--watch-fg) 70%,var(--watch-bg))}
+.watch .time small{font-size:.45em;opacity:.6}
+.watch.running .time{color:var(--watch-fg)}
+.btncol{display:flex;flex-direction:column;gap:8px}
+
+button{font-family:var(--ui);font-weight:800;font-size:1rem;letter-spacing:.06em;text-transform:uppercase;border:0;border-radius:10px;padding:12px 18px;cursor:pointer;color:#0e0f10;min-width:96px;transition:transform .08s,filter .15s}
+button:active{transform:scale(.96)}
+button:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+.b-start{background:var(--go)}
+.b-pause{background:var(--hold)}
+.b-stop{background:var(--stop);color:#fff}
+.b-ghost{background:transparent;color:var(--fg);border:1px solid var(--line);min-width:0;padding:10px 0}
+.b-icon{background:transparent;color:var(--fg);border:1px solid var(--line);min-width:0;padding:8px 12px;display:flex;align-items:center;gap:6px;font-size:.85rem}
+.b-icon svg{width:18px;height:18px}
+
+/* Row 2 */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.sets{border-top:4px solid var(--c-sets)}
+.sets .big{color:var(--c-sets)}
+.rest{border-top:4px solid var(--c-rest)}
+.sets .big{font-size:clamp(3.6rem,22vw,6rem);text-align:center;padding-block:6px}
+.rest .big{font-size:clamp(2rem,11vw,3.4rem);text-align:center;padding-block:14px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.adj{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px}
+.adj span{font-size:.85rem;color:var(--muted);text-align:center}
+.rest.running .big{color:var(--c-rest)}
+.rest.done{animation:flash .5s 6 alternate}
+.rest.done .big{color:var(--stop)}
+@keyframes flash{to{background:color-mix(in srgb,var(--stop) 30%,var(--panel))}}
+.hint{font-size:.85rem;color:var(--muted);text-align:center;line-height:1.35}
+
+/* Interval block */
+.ivbox{display:grid;gap:8px}
+
+/* Work / rest alternating block */
+.abbox{display:grid;gap:8px}
+.abgrid{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:stretch}
+.abt{padding:12px 10px;gap:10px;min-width:0}
+.label{min-width:0}
+.label > span:not(.dot){min-width:0;overflow-wrap:anywhere}
+.dot{flex:none}
+.tile .row2 button{padding:12px 4px;letter-spacing:.02em;font-size:.9rem;min-width:0}
+.row3 button{padding-inline:6px;letter-spacing:.03em}
+.abt.work{--ph:var(--c-work);border-top:4px solid var(--c-work)}
+.abt.brk{--ph:var(--c-break);border-top:4px solid var(--c-break)}
+.abt .big{font-size:clamp(1.7rem,9vw,3rem);text-align:center;padding-block:4px}
+.abt.active{box-shadow:inset 0 0 0 2px var(--ph)}
+.abt.active .big{color:var(--ph)}
+.abbox.done .abt{animation:flash .5s 4 alternate}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.steps button{min-width:0;padding:8px 0;font-size:.8rem;letter-spacing:0;font-family:var(--num)}
+.mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 6px;min-width:58px}
+.mid .num{font-size:2.2rem}
+.mid small{font-size:.66rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.mid.bump .num{animation:pop .35s}
+@keyframes pop{50%{transform:scale(1.35)}}
+@media (prefers-reduced-motion:reduce){.mid.bump .num{animation:none}}
+.total{border-top:4px solid var(--c-total)}
+.ivint{border-top:4px solid var(--c-int)}
+.total .big,.ivint .big{font-size:clamp(2rem,11vw,3.4rem);text-align:center;padding-block:10px}
+.ivbox.running .total .big{color:var(--c-total)}
+.ivbox.running .ivint .big{color:var(--c-int)}
+.ivbox.done .tile{animation:flash .5s 6 alternate}
+.round{font-size:.9rem;color:var(--muted);text-align:center;font-weight:700;letter-spacing:.04em}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.row3 button{min-width:0}
+
+/* Log */
+.log{overflow:auto;min-height:110px;max-height:45vh;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.log ol{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.log li{display:grid;grid-template-columns:3.5em 1fr auto;font-size:.95rem;border-bottom:1px solid var(--line);padding-bottom:6px}
+.log li b{color:var(--c-sets)}
+.log .empty{color:var(--muted);font-size:.9rem;margin-top:8px}
+
+/* Settings sheet */
+.sheet{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,#000 55%,transparent);display:flex;align-items:flex-end;justify-content:center}
+.panel{background:var(--panel);color:var(--fg);width:100%;max-width:560px;max-height:88%;overflow:auto;border-radius:18px 18px 0 0;border:1px solid var(--line);
+  padding:18px max(16px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  box-sizing:border-box;display:flex;flex-direction:column;gap:18px}
+.panel h2{margin:0;font-size:1.2rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.head{display:flex;justify-content:space-between;align-items:center}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.preset{background:var(--p-bg);color:var(--p-fg);border:2px solid var(--line);min-width:0;padding:10px 8px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-transform:none;letter-spacing:0;font-size:.95rem}
+.preset[aria-pressed="true"]{border-color:var(--fg)}
+.swatches{display:flex;gap:4px}
+.swatches i{width:14px;height:14px;border-radius:50%;display:block}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+legend{padding:0;margin-bottom:8px}
+.crow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:1rem}
+.crow label{flex:1}
+input[type=color]{width:52px;height:36px;border:1px solid var(--line);border-radius:8px;background:transparent;padding:2px;cursor:pointer}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+/* Alerts sheet */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{background:transparent;color:var(--muted);min-width:0;padding:9px 4px;font-size:.9rem;letter-spacing:.02em}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.arow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.arow > span{flex:1;min-width:0;font-size:.98rem;overflow-wrap:anywhere}
+.stepper{display:flex;align-items:center;gap:4px;direction:ltr}
+#alEvery{direction:ltr}
+.stepper button{min-width:0;padding:8px 9px;font-family:var(--num);font-size:.8rem;letter-spacing:0}
+.stepper output{min-width:3.4em;text-align:center;font-family:var(--num);font-weight:700;font-variant-numeric:tabular-nums}
+/* Start-delay overlay */
+.getready{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
+.getready .what{font-size:1rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);text-align:center}
+.getready .gr{font-size:1.4rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.getready .big{font-family:var(--num);font-weight:700;font-size:clamp(7rem,42vw,15rem);line-height:1;color:var(--c-watch);font-variant-numeric:tabular-nums}
+.getready .big.pop{animation:pop .35s}
+.getready button{min-width:160px}
+
+@media (max-width:360px){button{min-width:80px;padding:10px 12px}}
+@media (prefers-reduced-motion:reduce){.rest.done{animation:none} button{transition:none}}
+</style>
+
+<div class="splash" id="splash" role="img" aria-label="GYM by Zeta">
+  <img alt="GYM by Zeta" width="480" height="480" src="data:image/webp;base64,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">
+  <div class="bar"><i></i></div>
+  <div class="ver" id="splashVer"></div>
+</div>
+
+<div class="app">
+  <header class="top">
+    <nav class="tabs">
+      <button class="tab" id="tabTimer" aria-selected="true" data-i18n="tab_timer">Χρονόμετρο</button>
+      <button class="tab" id="tabLog" aria-selected="false" data-i18n="tab_log">Ασκήσεις</button>
+    </nav>
+    <div class="hbtns">
+    <button class="b-icon" id="voiceBtn" aria-pressed="true" data-i18n-aria="voice">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="mute" d="M16 9l6 6M22 9l-6 6"/></svg>
+    </button>
+    <div class="langwrap">
+      <button class="b-icon" id="langBtn" aria-haspopup="true" aria-expanded="false" data-i18n-aria="lang">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>
+        <span id="langCode" class="code">EL</span>
+      </button>
+      <div class="langmenu" id="langMenu" role="menu" hidden></div>
+    </div>
+    <button class="b-icon" id="alertsBtn" data-i18n-aria="alerts">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+    </button>
+    <button class="b-icon" id="openSettings" data-i18n-aria="colors">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="13.5" cy="6.5" r="1.5" fill="currentColor"/><circle cx="17.5" cy="10.5" r="1.5" fill="currentColor"/><circle cx="8.5" cy="7.5" r="1.5" fill="currentColor"/><circle cx="6.5" cy="12.5" r="1.5" fill="currentColor"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"/></svg>
+      <span class="lbl" data-i18n="colors">Χρώματα</span>
+    </button>
+    </div>
+  </header>
+
+  <div class="page" id="pageTimer">
+
+  <section class="watch" id="watch">
+    <div>
+      <div class="label"><span class="dot" style="--c:var(--c-watch)"></span><span data-i18n="workout_time">Χρόνος προπόνησης</span></div>
+      <div class="time num" id="swTime">00:00<small>.0</small></div>
+    </div>
+    <div class="btncol">
+      <button class="b-start" data-i18n="start" id="swStart">Start</button>
+      <button class="b-pause" data-i18n="pause" id="swPause" disabled>Pause</button>
+      <button class="b-stop" data-i18n="stop" id="swStop" disabled>Stop</button>
+    </div>
+  </section>
+
+  <div class="tiles">
+    <section class="tile sets">
+      <div class="label"><span class="dot" style="--c:var(--c-sets)"></span><span data-i18n="sets">Σετ</span></div>
+      <div class="big num" id="setCount">0</div>
+      <div class="row2">
+        <button class="b-ghost" id="setMinus" data-i18n-aria="set_minus">−1</button>
+        <button class="b-ghost" id="setReset" data-i18n="zero">Μηδέν</button>
+      </div>
+      <div class="hint" data-i18n="sets_hint">Ανεβαίνει μόνο του με κάθε Start διαλείμματος</div>
+    </section>
+
+    <section class="tile rest" id="rest">
+      <div class="label"><span class="dot" style="--c:var(--c-rest)"></span><span data-i18n="rest">Διάλειμμα</span></div>
+      <div class="steps">
+        <button class="b-ghost" data-rest="1">+1″</button>
+        <button class="b-ghost" data-rest="5">+5″</button>
+        <button class="b-ghost" data-rest="60">+1′</button>
+      </div>
+      <div class="big num" id="restTime">1:30</div>
+      <div class="steps">
+        <button class="b-ghost" data-rest="-1">−1″</button>
+        <button class="b-ghost" data-rest="-5">−5″</button>
+        <button class="b-ghost" data-rest="-60">−1′</button>
+      </div>
+      <div class="row2">
+        <button class="b-start" data-i18n="start" id="restStart" style="min-width:0">Start</button>
+        <button class="b-stop" data-i18n="stop" id="restStop" style="min-width:0" disabled>Stop</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="ivbox" id="ivbox">
+    <div class="tiles">
+      <div class="tile total">
+        <div class="label"><span class="dot" style="--c:var(--c-total)"></span><span data-i18n="total">Συνολικός χρόνος</span></div>
+        <div class="steps">
+          <button class="b-ghost" data-iv="total" data-d="1">+1″</button>
+          <button class="b-ghost" data-iv="total" data-d="5">+5″</button>
+          <button class="b-ghost" data-iv="total" data-d="60">+1′</button>
+        </div>
+        <div class="big num" id="ivTotal">10:00</div>
+        <div class="steps">
+          <button class="b-ghost" data-iv="total" data-d="-1">−1″</button>
+          <button class="b-ghost" data-iv="total" data-d="-5">−5″</button>
+          <button class="b-ghost" data-iv="total" data-d="-60">−1′</button>
+        </div>
+      </div>
+      <div class="tile ivint">
+        <div class="label"><span class="dot" style="--c:var(--c-int)"></span><span data-i18n="interval">Διάστημα</span></div>
+        <div class="steps">
+          <button class="b-ghost" data-iv="int" data-d="1">+1″</button>
+          <button class="b-ghost" data-iv="int" data-d="5">+5″</button>
+          <button class="b-ghost" data-iv="int" data-d="60">+1′</button>
+        </div>
+        <div class="big num" id="ivInt">2:00</div>
+        <div class="steps">
+          <button class="b-ghost" data-iv="int" data-d="-1">−1″</button>
+          <button class="b-ghost" data-iv="int" data-d="-5">−5″</button>
+          <button class="b-ghost" data-iv="int" data-d="-60">−1′</button>
+        </div>
+        <div class="round" id="ivRound">1 / 5</div>
+      </div>
+    </div>
+    <div class="row3">
+      <button class="b-start" data-i18n="start" id="ivStart">Start</button>
+      <button class="b-pause" data-i18n="pause" id="ivPause" disabled>Pause</button>
+      <button class="b-stop" data-i18n="stop" id="ivStop" disabled>Stop</button>
+    </div>
+  </section>
+
+  <section class="abbox" id="abbox">
+    <div class="abgrid">
+      <div class="tile abt work" id="abWorkTile">
+        <div class="label"><span class="dot" style="--c:var(--c-work)"></span><span data-i18n="work">Άσκηση</span></div>
+        <div class="steps">
+          <button class="b-ghost" data-ab="work" data-d="1">+1″</button>
+          <button class="b-ghost" data-ab="work" data-d="5">+5″</button>
+          <button class="b-ghost" data-ab="work" data-d="60">+1′</button>
+        </div>
+        <div class="big num" id="abWork">0:30</div>
+        <div class="steps">
+          <button class="b-ghost" data-ab="work" data-d="-1">−1″</button>
+          <button class="b-ghost" data-ab="work" data-d="-5">−5″</button>
+          <button class="b-ghost" data-ab="work" data-d="-60">−1′</button>
+        </div>
+      </div>
+      <div class="mid" id="abMid">
+        <small data-i18n="reps_short">Επαν.</small>
+        <span class="num" id="abReps">0</span>
+      </div>
+      <div class="tile abt brk" id="abBreakTile">
+        <div class="label"><span class="dot" style="--c:var(--c-break)"></span><span data-i18n="brk">Ανάπαυση</span></div>
+        <div class="steps">
+          <button class="b-ghost" data-ab="rest" data-d="1">+1″</button>
+          <button class="b-ghost" data-ab="rest" data-d="5">+5″</button>
+          <button class="b-ghost" data-ab="rest" data-d="60">+1′</button>
+        </div>
+        <div class="big num" id="abRest">0:15</div>
+        <div class="steps">
+          <button class="b-ghost" data-ab="rest" data-d="-1">−1″</button>
+          <button class="b-ghost" data-ab="rest" data-d="-5">−5″</button>
+          <button class="b-ghost" data-ab="rest" data-d="-60">−1′</button>
+        </div>
+      </div>
+    </div>
+    <div class="row3">
+      <button class="b-start" data-i18n="start" id="abStart">Start</button>
+      <button class="b-pause" data-i18n="pause" id="abPause" disabled>Pause</button>
+      <button class="b-stop" data-i18n="stop" id="abStop" disabled>Stop</button>
+    </div>
+  </section>
+
+  <section class="log">
+    <div class="label" data-i18n="set_history">Ιστορικό σετ</div>
+    <ol id="log"></ol>
+    <div class="empty" id="logEmpty" data-i18n="log_empty">Πάτα Start στο διάλειμμα όταν τελειώνεις ένα σετ.</div>
+  </section>
+  </div>
+
+  <div class="page" id="pageLog" hidden>
+    <section class="tile form">
+      <div class="frow"><label class="label" for="exDate" data-i18n="date">Ημερομηνία</label><input type="date" id="exDate"></div>
+      <div class="field">
+        <label class="label" for="exName" data-i18n="exercise">Άσκηση</label>
+        <input type="text" id="exName" list="exNames" placeholder="π.χ. Πιέσεις πάγκου" data-i18n-ph="ex_ph" autocomplete="off">
+        <datalist id="exNames"></datalist>
+      </div>
+      <div class="prev" id="exPrev" hidden></div>
+      <div class="sethead"><span data-i18n="sets">Σετ</span><span data-i18n="reps_col">Επαναλ.</span><span data-i18n="kg_col">Κιλά</span><span></span></div>
+      <div id="setRows"></div>
+      <div class="row2">
+        <button class="b-ghost" id="addSet" data-i18n="add_set">+ Σετ</button>
+        <button class="b-start" id="saveEx" style="min-width:0" data-i18n="save">Αποθήκευση</button>
+      </div>
+      <div class="msg" id="exMsg" role="status"></div>
+    </section>
+    <section class="history" id="history"></section>
+  </div>
+</div>
+
+<div class="sheet" id="alertSheet" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="alTitle">
+    <div class="head">
+      <h2 id="alTitle" data-i18n="alerts">Ειδοποιήσεις</h2>
+      <button class="b-icon" id="closeAlerts" data-i18n="close">Κλείσιμο</button>
+    </div>
+    <div>
+      <div class="label" style="margin-bottom:8px" data-i18n="alert_mode">Τρόπος</div>
+      <div class="seg" id="alMode">
+        <button data-mode="beep" data-i18n="mode_beep">Ήχος</button><button data-mode="voice" data-i18n="mode_voice">Φωνή</button><button data-mode="off" data-i18n="mode_off">Κανένα</button>
+      </div>
+    </div>
+    <div>
+      <div class="arow"><span data-i18n="alert_last">Τελευταία δευτερόλεπτα</span><div class="stepper"><button class="b-ghost" data-st="last" data-d="-5">−5</button><button class="b-ghost" data-st="last" data-d="-1">−1</button><output id="out-last">0</output><button class="b-ghost" data-st="last" data-d="1">+1</button><button class="b-ghost" data-st="last" data-d="5">+5</button></div></div>
+      <div class="arow"><span><span data-i18n="alert_every">Κάθε</span> (<span data-i18n="sec">δευτ.</span>)</span>
+        <div class="seg" id="alEvery" style="min-width:170px"><button data-every="1">1</button><button data-every="2">2</button><button data-every="5">5</button></div>
+      </div>
+    </div>
+    <div>
+      <div class="label" style="margin-bottom:4px" data-i18n="start_delay">Καθυστέρηση έναρξης</div>
+      <div class="arow"><span data-i18n="workout_time">Χρόνος προπόνησης</span><div class="stepper"><button class="b-ghost" data-st="d_sw" data-d="-5">−5</button><button class="b-ghost" data-st="d_sw" data-d="-1">−1</button><output id="out-d_sw">0</output><button class="b-ghost" data-st="d_sw" data-d="1">+1</button><button class="b-ghost" data-st="d_sw" data-d="5">+5</button></div></div>
+      <div class="arow"><span data-i18n="rest">Διάλειμμα</span><div class="stepper"><button class="b-ghost" data-st="d_rest" data-d="-5">−5</button><button class="b-ghost" data-st="d_rest" data-d="-1">−1</button><output id="out-d_rest">0</output><button class="b-ghost" data-st="d_rest" data-d="1">+1</button><button class="b-ghost" data-st="d_rest" data-d="5">+5</button></div></div>
+      <div class="arow"><span><span data-i18n="total">Συνολικός χρόνος</span> / <span data-i18n="interval">Διάστημα</span></span><div class="stepper"><button class="b-ghost" data-st="d_iv" data-d="-5">−5</button><button class="b-ghost" data-st="d_iv" data-d="-1">−1</button><output id="out-d_iv">0</output><button class="b-ghost" data-st="d_iv" data-d="1">+1</button><button class="b-ghost" data-st="d_iv" data-d="5">+5</button></div></div>
+      <div class="arow"><span><span data-i18n="work">Άσκηση</span> / <span data-i18n="brk">Ανάπαυση</span></span><div class="stepper"><button class="b-ghost" data-st="d_ab" data-d="-5">−5</button><button class="b-ghost" data-st="d_ab" data-d="-1">−1</button><output id="out-d_ab">0</output><button class="b-ghost" data-st="d_ab" data-d="1">+1</button><button class="b-ghost" data-st="d_ab" data-d="5">+5</button></div></div>
+    </div>
+    <button class="b-start" id="doneAlerts" style="min-width:0" data-i18n="done">Έτοιμο</button>
+  </div>
+</div>
+
+<div class="getready" id="getReady" hidden role="alertdialog" aria-live="assertive">
+  <div class="what" id="grWhat"></div>
+  <div class="gr" data-i18n="get_ready">Ετοιμάσου</div>
+  <div class="big" id="grNum">5</div>
+  <button class="b-stop" id="grCancel" data-i18n="cancel">Ακύρωση</button>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="head">
+      <h2 id="setTitle" data-i18n="colors">Χρώματα</h2>
+      <button class="b-icon" id="closeSettings" data-i18n="close">Κλείσιμο</button>
+    </div>
+
+    <div>
+      <div class="label" style="margin-bottom:8px" data-i18n="presets">Έτοιμα θέματα</div>
+      <div class="presets" id="presets"></div>
+    </div>
+
+    <fieldset>
+      <legend class="label" data-i18n="app">Εφαρμογή</legend>
+      <div class="crow"><label for="c-bg" data-i18n="bg">Φόντο</label><input type="color" id="c-bg" data-var="--bg"></div>
+      <div class="crow"><label for="c-panel" data-i18n="panels">Πλαίσια</label><input type="color" id="c-panel" data-var="--panel"></div>
+      <div class="crow"><label for="c-fg" data-i18n="text">Κείμενο</label><input type="color" id="c-fg" data-var="--fg"></div>
+      <div class="crow"><label for="c-sets" data-i18n="sets">Σετ</label><input type="color" id="c-sets" data-var="--c-sets"></div>
+      <div class="crow"><label for="c-rest" data-i18n="rest">Διάλειμμα</label><input type="color" id="c-rest" data-var="--c-rest"></div>
+      <div class="crow"><label for="c-total" data-i18n="total">Συνολικός χρόνος</label><input type="color" id="c-total" data-var="--c-total"></div>
+      <div class="crow"><label for="c-int" data-i18n="interval">Διάστημα</label><input type="color" id="c-int" data-var="--c-int"></div>
+      <div class="crow"><label for="c-work" data-i18n="work">Άσκηση</label><input type="color" id="c-work" data-var="--c-work"></div>
+      <div class="crow"><label for="c-break" data-i18n="brk">Ανάπαυση</label><input type="color" id="c-break" data-var="--c-break"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="label" data-i18n="watch">Χρονόμετρο</legend>
+      <div class="crow"><label for="c-wbg" data-i18n="bg">Φόντο</label><input type="color" id="c-wbg" data-var="--watch-bg"></div>
+      <div class="crow"><label for="c-wfg" data-i18n="digits">Ψηφία</label><input type="color" id="c-wfg" data-var="--watch-fg"></div>
+      <div class="crow"><label for="c-wacc" data-i18n="frame">Γραμμή πλαισίου</label><input type="color" id="c-wacc" data-var="--c-watch"></div>
+    </fieldset>
+
+    <div class="actions">
+      <button class="b-ghost" id="resetColors" data-i18n="reset">Επαναφορά</button>
+      <button class="b-start" id="doneSettings" style="min-width:0" data-i18n="done">Έτοιμο</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  /* Splash: shows the logo on every launch, tap to skip */
+  { const sp=document.getElementById("splash"); let gone=false;
+    const hide=()=>{ if(gone) return; gone=true; sp.classList.add("out"); setTimeout(()=>sp.hidden=true,600); };
+    let wait=1800;
+    const ver="1.0.9";
+    if(ver){ let prev=null; try{ prev=localStorage.getItem("gymAppVer"); localStorage.setItem("gymAppVer",ver); }catch(e){}
+      const el=document.getElementById("splashVer"); el.textContent="v"+ver;
+      if(prev!==ver){ el.classList.add("new"); el.textContent=(prev?"\u2191 v":"\u2713 v")+ver; wait=3000; } }
+    setTimeout(hide,wait); sp.addEventListener("click",hide); }
+  const pad = n => String(n).padStart(2, "0");
+  const store = {
+    get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+    set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  };
+
+  /* ---------- Languages ---------- */
+  const LANGS = [["el","Ελληνικά","el-GR"],["en","English","en-GB"],["de","Deutsch","de-DE"],["fr","Français","fr-FR"],["es","Español","es-ES"],["it","Italiano","it-IT"],["ru","Русский","ru-RU"],["tr","Türkçe","tr-TR"],["ar","العربية","ar-u-nu-latn"],["zh","中文","zh-CN"],["ja","日本語","ja-JP"]];
+  const I18N = {
+    el:{alerts:"Ειδοποιήσεις",alert_mode:"Τρόπος",mode_beep:"Ήχος",mode_voice:"Φωνή",mode_off:"Κανένα",alert_last:"Τελευταία δευτερόλεπτα",alert_every:"Κάθε",sec:"δευτ.",start_delay:"Καθυστέρηση έναρξης",get_ready:"Ετοιμάσου",cancel:"Ακύρωση",say_set:"Σετ {n}",say_rep:"Επανάληψη {n}",voice:"Φωνή",tab_timer:"Χρονόμετρο",tab_log:"Ασκήσεις",colors:"Χρώματα",lang:"Γλώσσα",workout_time:"Χρόνος προπόνησης",start:"Start",pause:"Pause",stop:"Stop",resume:"Συνέχεια",sets:"Σετ",zero:"Μηδέν",sets_hint:"Ανεβαίνει μόνο του με κάθε Start διαλείμματος",rest:"Διάλειμμα",total:"Συνολικός χρόνος",interval:"Διάστημα",round:"Γύρος",work:"Άσκηση",brk:"Ανάπαυση",reps_short:"Επαν.",set_history:"Ιστορικό σετ",log_empty:"Πάτα Start στο διάλειμμα όταν τελειώνεις ένα σετ.",date:"Ημερομηνία",exercise:"Άσκηση",ex_ph:"π.χ. Πιέσεις πάγκου",reps_col:"Επαναλ.",kg_col:"Κιλά",add_set:"+ Σετ",save:"Αποθήκευση",close:"Κλείσιμο",presets:"Έτοιμα θέματα",app:"Εφαρμογή",bg:"Φόντο",panels:"Πλαίσια",text:"Κείμενο",watch:"Χρονόμετρο",digits:"Ψηφία",frame:"Γραμμή πλαισίου",reset:"Επαναφορά",done:"Έτοιμο",at:"στο",last_time:"Τελευταία φορά",use:"Χρήση",kg:"κιλά",err_name:"Γράψε το όνομα της άσκησης.",err_sets:"Συμπλήρωσε επαναλήψεις ή κιλά σε τουλάχιστον ένα σετ.",saved:"Αποθηκεύτηκε: ",empty_title:"Δεν υπάρχουν ακόμα ασκήσεις.",empty_body:"Γράψε την άσκηση, τις επαναλήψεις και τα κιλά κάθε σετ και πάτα Αποθήκευση. Εδώ θα εμφανίζονται ανά ημέρα.",n_ex:"ασκ.",volume:"όγκος",sets_word:"σετ",again:"Ξανά σήμερα",del:"Διαγραφή",del_confirm:"Πάτα ξανά για διαγραφή",remove_set:"Αφαίρεση σετ",set_minus:"Αφαίρεση ενός σετ",reps:"Επαναλήψεις",p_plates:"Δίσκοι",p_oled:"OLED",p_light:"Ανοιχτό",p_ocean:"Ωκεανός",p_neon:"Ροζ νέον",p_army:"Στρατιωτικό"},
+    en:{alerts:"Alerts",alert_mode:"Mode",mode_beep:"Beep",mode_voice:"Voice",mode_off:"Off",alert_last:"Last seconds",alert_every:"Every",sec:"sec",start_delay:"Start delay",get_ready:"Get ready",cancel:"Cancel",say_set:"Set {n}",say_rep:"Rep {n}",voice:"Voice",tab_timer:"Timer",tab_log:"Exercises",colors:"Colors",lang:"Language",workout_time:"Workout time",start:"Start",pause:"Pause",stop:"Stop",resume:"Resume",sets:"Sets",zero:"Reset",sets_hint:"Goes up by itself each time you start a rest",rest:"Rest",total:"Total time",interval:"Interval",round:"Round",work:"Work",brk:"Break",reps_short:"Reps",set_history:"Set history",log_empty:"Tap Start on the rest timer when you finish a set.",date:"Date",exercise:"Exercise",ex_ph:"e.g. Bench press",reps_col:"Reps",kg_col:"Kg",add_set:"+ Set",save:"Save",close:"Close",presets:"Ready-made themes",app:"App",bg:"Background",panels:"Panels",text:"Text",watch:"Stopwatch",digits:"Digits",frame:"Frame line",reset:"Reset",done:"Done",at:"at",last_time:"Last time",use:"Use",kg:"kg",err_name:"Enter the exercise name.",err_sets:"Fill in reps or weight for at least one set.",saved:"Saved: ",empty_title:"No exercises yet.",empty_body:"Enter the exercise, then the reps and weight for each set, and tap Save. Your entries will appear here by day.",n_ex:"ex.",volume:"volume",sets_word:"sets",again:"Again today",del:"Delete",del_confirm:"Tap again to delete",remove_set:"Remove set",set_minus:"Remove one set",reps:"Reps",p_plates:"Plates",p_oled:"OLED",p_light:"Light",p_ocean:"Ocean",p_neon:"Neon pink",p_army:"Military"},
+    de:{alerts:"Signale",alert_mode:"Modus",mode_beep:"Ton",mode_voice:"Stimme",mode_off:"Aus",alert_last:"Letzte Sekunden",alert_every:"Alle",sec:"Sek.",start_delay:"Startverzögerung",get_ready:"Mach dich bereit",cancel:"Abbrechen",say_set:"Satz {n}",say_rep:"Wiederholung {n}",voice:"Sprachansage",tab_timer:"Timer",tab_log:"Übungen",colors:"Farben",lang:"Sprache",workout_time:"Trainingszeit",start:"Start",pause:"Pause",stop:"Stopp",resume:"Weiter",sets:"Sätze",zero:"Null",sets_hint:"Zählt bei jedem Start der Satzpause automatisch hoch",rest:"Satzpause",total:"Gesamtzeit",interval:"Intervall",round:"Runde",work:"Belastung",brk:"Erholung",reps_short:"Wdh.",set_history:"Satzverlauf",log_empty:"Tippe am Ende eines Satzes bei der Satzpause auf Start.",date:"Datum",exercise:"Übung",ex_ph:"z. B. Bankdrücken",reps_col:"Wdh.",kg_col:"Kg",add_set:"+ Satz",save:"Speichern",close:"Schließen",presets:"Fertige Themen",app:"App",bg:"Hintergrund",panels:"Felder",text:"Text",watch:"Stoppuhr",digits:"Ziffern",frame:"Rahmenlinie",reset:"Zurücksetzen",done:"Fertig",at:"bei",last_time:"Letztes Mal",use:"Übernehmen",kg:"kg",err_name:"Gib den Namen der Übung ein.",err_sets:"Trage für mindestens einen Satz Wiederholungen oder Gewicht ein.",saved:"Gespeichert: ",empty_title:"Noch keine Übungen.",empty_body:"Gib die Übung sowie Wiederholungen und Gewicht pro Satz ein und tippe auf Speichern. Die Einträge erscheinen hier nach Tagen.",n_ex:"Üb.",volume:"Volumen",sets_word:"Sätze",again:"Heute wiederholen",del:"Löschen",del_confirm:"Zum Löschen erneut tippen",remove_set:"Satz entfernen",set_minus:"Einen Satz entfernen",reps:"Wiederholungen",p_plates:"Hantelscheiben",p_oled:"OLED",p_light:"Hell",p_ocean:"Ozean",p_neon:"Neonpink",p_army:"Militär"},
+    fr:{alerts:"Alertes",alert_mode:"Mode",mode_beep:"Bip",mode_voice:"Voix",mode_off:"Aucun",alert_last:"Dernières secondes",alert_every:"Toutes les",sec:"s",start_delay:"Délai de départ",get_ready:"Prépare-toi",cancel:"Annuler",say_set:"Série {n}",say_rep:"Répétition {n}",voice:"Voix",tab_timer:"Chrono",tab_log:"Exercices",colors:"Couleurs",lang:"Langue",workout_time:"Temps d'entraînement",start:"Démarrer",pause:"Pause",stop:"Stop",resume:"Reprendre",sets:"Séries",zero:"Zéro",sets_hint:"Augmente tout seul à chaque démarrage du repos",rest:"Repos",total:"Temps total",interval:"Intervalle",round:"Tour",work:"Effort",brk:"Récup",reps_short:"Rép.",set_history:"Historique des séries",log_empty:"Appuie sur Démarrer dans Repos à la fin d'une série.",date:"Date",exercise:"Exercice",ex_ph:"ex. Développé couché",reps_col:"Rép.",kg_col:"Kg",add_set:"+ Série",save:"Enregistrer",close:"Fermer",presets:"Thèmes prêts",app:"Application",bg:"Fond",panels:"Cadres",text:"Texte",watch:"Chronomètre",digits:"Chiffres",frame:"Ligne du cadre",reset:"Réinitialiser",done:"Terminé",at:"à",last_time:"Dernière fois",use:"Utiliser",kg:"kg",err_name:"Indique le nom de l'exercice.",err_sets:"Saisis les répétitions ou le poids d'au moins une série.",saved:"Enregistré : ",empty_title:"Aucun exercice pour l'instant.",empty_body:"Saisis l'exercice, puis les répétitions et le poids de chaque série, et appuie sur Enregistrer. Les entrées s'affichent ici par jour.",n_ex:"ex.",volume:"volume",sets_word:"séries",again:"Refaire aujourd'hui",del:"Supprimer",del_confirm:"Appuie encore pour supprimer",remove_set:"Retirer la série",set_minus:"Retirer une série",reps:"Répétitions",p_plates:"Disques",p_oled:"OLED",p_light:"Clair",p_ocean:"Océan",p_neon:"Rose néon",p_army:"Militaire"},
+    es:{alerts:"Avisos",alert_mode:"Modo",mode_beep:"Pitido",mode_voice:"Voz",mode_off:"Ninguno",alert_last:"Últimos segundos",alert_every:"Cada",sec:"s",start_delay:"Retardo de inicio",get_ready:"Prepárate",cancel:"Cancelar",say_set:"Serie {n}",say_rep:"Repetición {n}",voice:"Voz",tab_timer:"Cronómetro",tab_log:"Ejercicios",colors:"Colores",lang:"Idioma",workout_time:"Tiempo de entreno",start:"Iniciar",pause:"Pausa",stop:"Parar",resume:"Seguir",sets:"Series",zero:"Cero",sets_hint:"Sube solo cada vez que inicias el descanso",rest:"Descanso",total:"Tiempo total",interval:"Intervalo",round:"Ronda",work:"Trabajo",brk:"Respiro",reps_short:"Rep.",set_history:"Historial de series",log_empty:"Pulsa Iniciar en Descanso al terminar una serie.",date:"Fecha",exercise:"Ejercicio",ex_ph:"p. ej. Press de banca",reps_col:"Rep.",kg_col:"Kg",add_set:"+ Serie",save:"Guardar",close:"Cerrar",presets:"Temas listos",app:"Aplicación",bg:"Fondo",panels:"Paneles",text:"Texto",watch:"Cronómetro",digits:"Dígitos",frame:"Línea del marco",reset:"Restablecer",done:"Listo",at:"en",last_time:"Última vez",use:"Usar",kg:"kg",err_name:"Escribe el nombre del ejercicio.",err_sets:"Rellena repeticiones o peso en al menos una serie.",saved:"Guardado: ",empty_title:"Aún no hay ejercicios.",empty_body:"Escribe el ejercicio, las repeticiones y el peso de cada serie y pulsa Guardar. Aquí aparecerán por día.",n_ex:"ej.",volume:"volumen",sets_word:"series",again:"Repetir hoy",del:"Eliminar",del_confirm:"Pulsa otra vez para eliminar",remove_set:"Quitar serie",set_minus:"Quitar una serie",reps:"Repeticiones",p_plates:"Discos",p_oled:"OLED",p_light:"Claro",p_ocean:"Océano",p_neon:"Rosa neón",p_army:"Militar"},
+    it:{alerts:"Avvisi",alert_mode:"Modalità",mode_beep:"Bip",mode_voice:"Voce",mode_off:"Nessuno",alert_last:"Ultimi secondi",alert_every:"Ogni",sec:"s",start_delay:"Ritardo di avvio",get_ready:"Preparati",cancel:"Annulla",say_set:"Serie {n}",say_rep:"Ripetizione {n}",voice:"Voce",tab_timer:"Timer",tab_log:"Esercizi",colors:"Colori",lang:"Lingua",workout_time:"Tempo di allenamento",start:"Avvia",pause:"Pausa",stop:"Stop",resume:"Riprendi",sets:"Serie",zero:"Azzera",sets_hint:"Sale da solo a ogni avvio del recupero",rest:"Recupero",total:"Tempo totale",interval:"Intervallo",round:"Giro",work:"Lavoro",brk:"Riposo",reps_short:"Rip.",set_history:"Storico serie",log_empty:"Tocca Avvia in Recupero quando finisci una serie.",date:"Data",exercise:"Esercizio",ex_ph:"es. Panca piana",reps_col:"Rip.",kg_col:"Kg",add_set:"+ Serie",save:"Salva",close:"Chiudi",presets:"Temi pronti",app:"App",bg:"Sfondo",panels:"Riquadri",text:"Testo",watch:"Cronometro",digits:"Cifre",frame:"Linea cornice",reset:"Ripristina",done:"Fatto",at:"a",last_time:"Ultima volta",use:"Usa",kg:"kg",err_name:"Scrivi il nome dell'esercizio.",err_sets:"Inserisci ripetizioni o peso in almeno una serie.",saved:"Salvato: ",empty_title:"Ancora nessun esercizio.",empty_body:"Scrivi l'esercizio, le ripetizioni e i chili di ogni serie e tocca Salva. Qui compariranno divisi per giorno.",n_ex:"es.",volume:"volume",sets_word:"serie",again:"Rifai oggi",del:"Elimina",del_confirm:"Tocca di nuovo per eliminare",remove_set:"Rimuovi serie",set_minus:"Rimuovi una serie",reps:"Ripetizioni",p_plates:"Dischi",p_oled:"OLED",p_light:"Chiaro",p_ocean:"Oceano",p_neon:"Rosa neon",p_army:"Militare"},
+    ru:{alerts:"Сигналы",alert_mode:"Режим",mode_beep:"Звук",mode_voice:"Голос",mode_off:"Выкл.",alert_last:"Последние секунды",alert_every:"Каждые",sec:"с",start_delay:"Задержка старта",get_ready:"Приготовьтесь",cancel:"Отмена",say_set:"Подход {n}",say_rep:"Повтор {n}",voice:"Голос",tab_timer:"Таймер",tab_log:"Упражнения",colors:"Цвета",lang:"Язык",workout_time:"Время тренировки",start:"Старт",pause:"Пауза",stop:"Стоп",resume:"Дальше",sets:"Подходы",zero:"Сброс",sets_hint:"Растёт сам при каждом старте отдыха",rest:"Отдых",total:"Общее время",interval:"Интервал",round:"Раунд",work:"Работа",brk:"Передышка",reps_short:"Повт.",set_history:"История подходов",log_empty:"Нажмите «Старт» в блоке «Отдых», когда закончите подход.",date:"Дата",exercise:"Упражнение",ex_ph:"напр. Жим лёжа",reps_col:"Повт.",kg_col:"Кг",add_set:"+ Подход",save:"Сохранить",close:"Закрыть",presets:"Готовые темы",app:"Приложение",bg:"Фон",panels:"Панели",text:"Текст",watch:"Секундомер",digits:"Цифры",frame:"Линия рамки",reset:"Сбросить",done:"Готово",at:"в",last_time:"В прошлый раз",use:"Использовать",kg:"кг",err_name:"Введите название упражнения.",err_sets:"Укажите повторения или вес хотя бы в одном подходе.",saved:"Сохранено: ",empty_title:"Упражнений пока нет.",empty_body:"Введите упражнение, повторения и вес для каждого подхода и нажмите «Сохранить». Записи появятся здесь по дням.",n_ex:"упр.",volume:"объём",sets_word:"подх.",again:"Повторить сегодня",del:"Удалить",del_confirm:"Нажмите ещё раз для удаления",remove_set:"Удалить подход",set_minus:"Убрать один подход",reps:"Повторения",p_plates:"Блины",p_oled:"OLED",p_light:"Светлая",p_ocean:"Океан",p_neon:"Неоновая",p_army:"Военная"},
+    tr:{alerts:"Uyarılar",alert_mode:"Mod",mode_beep:"Bip",mode_voice:"Ses",mode_off:"Kapalı",alert_last:"Son saniyeler",alert_every:"Her",sec:"sn",start_delay:"Başlangıç gecikmesi",get_ready:"Hazırlan",cancel:"İptal",say_set:"Set {n}",say_rep:"Tekrar {n}",voice:"Sesli anons",tab_timer:"Zamanlayıcı",tab_log:"Egzersizler",colors:"Renkler",lang:"Dil",workout_time:"Antrenman süresi",start:"Başlat",pause:"Duraklat",stop:"Durdur",resume:"Devam",sets:"Setler",zero:"Sıfırla",sets_hint:"Her dinlenme başlatıldığında kendiliğinden artar",rest:"Dinlenme",total:"Toplam süre",interval:"Aralık",round:"Tur",work:"Çalışma",brk:"Mola",reps_short:"Tekr.",set_history:"Set geçmişi",log_empty:"Bir seti bitirince Dinlenme'de Başlat'a dokun.",date:"Tarih",exercise:"Egzersiz",ex_ph:"örn. Bench press",reps_col:"Tekr.",kg_col:"Kg",add_set:"+ Set",save:"Kaydet",close:"Kapat",presets:"Hazır temalar",app:"Uygulama",bg:"Arka plan",panels:"Paneller",text:"Metin",watch:"Kronometre",digits:"Rakamlar",frame:"Çerçeve çizgisi",reset:"Sıfırla",done:"Tamam",at:"",last_time:"Son kez",use:"Kullan",kg:"kg",err_name:"Egzersiz adını yaz.",err_sets:"En az bir set için tekrar ya da ağırlık gir.",saved:"Kaydedildi: ",empty_title:"Henüz egzersiz yok.",empty_body:"Egzersizi, her setin tekrar ve ağırlığını yaz ve Kaydet'e dokun. Kayıtlar burada güne göre görünür.",n_ex:"egz.",volume:"hacim",sets_word:"set",again:"Bugün tekrarla",del:"Sil",del_confirm:"Silmek için tekrar dokun",remove_set:"Seti kaldır",set_minus:"Bir set çıkar",reps:"Tekrar",p_plates:"Plakalar",p_oled:"OLED",p_light:"Açık",p_ocean:"Okyanus",p_neon:"Neon pembe",p_army:"Askeri"},
+    ar:{alerts:"التنبيهات",alert_mode:"الوضع",mode_beep:"صفارة",mode_voice:"صوت",mode_off:"إيقاف",alert_last:"الثواني الأخيرة",alert_every:"كل",sec:"ث",start_delay:"تأخير البدء",get_ready:"استعد",cancel:"إلغاء",say_set:"المجموعة {n}",say_rep:"التكرار {n}",voice:"الصوت",tab_timer:"المؤقت",tab_log:"التمارين",colors:"الألوان",lang:"اللغة",workout_time:"مدة التمرين",start:"ابدأ",pause:"توقف",stop:"إيقاف",resume:"متابعة",sets:"المجموعات",zero:"تصفير",sets_hint:"يزيد تلقائيًا مع كل بدء للراحة",rest:"الراحة",total:"الوقت الكلي",interval:"الفترة",round:"الجولة",work:"تمرين",brk:"استراحة",reps_short:"تكرار",set_history:"سجل المجموعات",log_empty:"اضغط «ابدأ» في الراحة عند إنهاء مجموعة.",date:"التاريخ",exercise:"التمرين",ex_ph:"مثلًا: ضغط البنش",reps_col:"تكرار",kg_col:"كغ",add_set:"+ مجموعة",save:"حفظ",close:"إغلاق",presets:"سمات جاهزة",app:"التطبيق",bg:"الخلفية",panels:"الإطارات",text:"النص",watch:"ساعة الإيقاف",digits:"الأرقام",frame:"خط الإطار",reset:"استعادة",done:"تم",at:"عند",last_time:"آخر مرة",use:"استخدام",kg:"كغ",err_name:"اكتب اسم التمرين.",err_sets:"أدخل التكرارات أو الوزن لمجموعة واحدة على الأقل.",saved:"تم الحفظ: ",empty_title:"لا توجد تمارين بعد.",empty_body:"اكتب التمرين وعدد التكرارات والوزن لكل مجموعة ثم اضغط «حفظ». ستظهر السجلات هنا حسب اليوم.",n_ex:"تمارين",volume:"الحجم",sets_word:"مجموعات",again:"كرر اليوم",del:"حذف",del_confirm:"اضغط مرة أخرى للحذف",remove_set:"إزالة المجموعة",set_minus:"إزالة مجموعة",reps:"التكرارات",p_plates:"الأقراص",p_oled:"OLED",p_light:"فاتح",p_ocean:"المحيط",p_neon:"وردي نيون",p_army:"عسكري"},
+    zh:{alerts:"提醒",alert_mode:"方式",mode_beep:"提示音",mode_voice:"语音",mode_off:"关闭",alert_last:"最后几秒",alert_every:"每",sec:"秒",start_delay:"开始延迟",get_ready:"准备",cancel:"取消",say_set:"第{n}组",say_rep:"第{n}次",voice:"语音",tab_timer:"计时器",tab_log:"练习",colors:"颜色",lang:"语言",workout_time:"训练时间",start:"开始",pause:"暂停",stop:"停止",resume:"继续",sets:"组数",zero:"清零",sets_hint:"每次开始组间休息时自动加一",rest:"组间休息",total:"总时间",interval:"间隔",round:"轮",work:"运动",brk:"恢复",reps_short:"次数",set_history:"组记录",log_empty:"完成一组后，在组间休息中点击开始。",date:"日期",exercise:"动作",ex_ph:"例如：卧推",reps_col:"次数",kg_col:"公斤",add_set:"+ 组",save:"保存",close:"关闭",presets:"预设主题",app:"应用",bg:"背景",panels:"面板",text:"文字",watch:"秒表",digits:"数字",frame:"边框线",reset:"恢复默认",done:"完成",at:"于",last_time:"上次",use:"使用",kg:"公斤",err_name:"请输入动作名称。",err_sets:"请至少为一组填写次数或重量。",saved:"已保存：",empty_title:"还没有练习记录。",empty_body:"输入动作以及每组的次数和重量，然后点击保存。记录会按日期显示在这里。",n_ex:"个动作",volume:"总量",sets_word:"组",again:"今天再练",del:"删除",del_confirm:"再点一次删除",remove_set:"删除该组",set_minus:"减少一组",reps:"次数",p_plates:"杠铃片",p_oled:"OLED",p_light:"浅色",p_ocean:"海洋",p_neon:"霓虹粉",p_army:"军绿"},
+    ja:{alerts:"アラート",alert_mode:"モード",mode_beep:"ビープ",mode_voice:"音声",mode_off:"オフ",alert_last:"残り秒数",alert_every:"間隔",sec:"秒",start_delay:"開始ディレイ",get_ready:"準備して",cancel:"キャンセル",say_set:"{n}セット目",say_rep:"{n}回目",voice:"音声",tab_timer:"タイマー",tab_log:"種目",colors:"カラー",lang:"言語",workout_time:"トレーニング時間",start:"スタート",pause:"一時停止",stop:"ストップ",resume:"再開",sets:"セット",zero:"リセット",sets_hint:"休憩をスタートするたびに自動で増えます",rest:"休憩",total:"合計時間",interval:"インターバル",round:"ラウンド",work:"ワーク",brk:"レスト",reps_short:"回数",set_history:"セット履歴",log_empty:"セットが終わったら休憩のスタートを押してください。",date:"日付",exercise:"種目",ex_ph:"例：ベンチプレス",reps_col:"回数",kg_col:"kg",add_set:"+ セット",save:"保存",close:"閉じる",presets:"テーマ",app:"アプリ",bg:"背景",panels:"パネル",text:"文字",watch:"ストップウォッチ",digits:"数字",frame:"枠線",reset:"初期化",done:"完了",at:"",last_time:"前回",use:"使う",kg:"kg",err_name:"種目名を入力してください。",err_sets:"少なくとも1セットに回数か重量を入力してください。",saved:"保存しました：",empty_title:"まだ記録がありません。",empty_body:"種目と各セットの回数・重量を入力して保存を押してください。日付ごとにここに表示されます。",n_ex:"種目",volume:"ボリューム",sets_word:"セット",again:"今日もう一度",del:"削除",del_confirm:"もう一度押すと削除",remove_set:"セットを削除",set_minus:"1セット減らす",reps:"回数",p_plates:"プレート",p_oled:"OLED",p_light:"ライト",p_ocean:"オーシャン",p_neon:"ネオンピンク",p_army:"ミリタリー"}
+  };
+  let lang = store.get("gymLang");
+  if(!I18N[lang]){ const nav=(navigator.language||"el").slice(0,2).toLowerCase(); lang = I18N[nav] ? nav : "en"; }
+  const t = k => (I18N[lang][k] ?? I18N.el[k] ?? k);
+  const loc = () => LANGS.find(l=>l[0]===lang)[2];
+  const onLang = [];
+  /* ---------- Voice announcements ---------- */
+  const TTS_LANG={el:"el-GR",en:"en-GB",de:"de-DE",fr:"fr-FR",es:"es-ES",it:"it-IT",ru:"ru-RU",tr:"tr-TR",ar:"ar-SA",zh:"zh-CN",ja:"ja-JP"};
+  let voiceOn = store.get("gymVoice")!=="0";
+  try{ window.speechSynthesis && speechSynthesis.getVoices(); }catch(e){}
+  function say(text, force){
+    if(!voiceOn && !force) return;
+    const tag=TTS_LANG[lang]||"en-US";
+    try{ if(window.GymTTS){ GymTTS.speak(text, tag); return; } }catch(e){}
+    try{
+      const ss=window.speechSynthesis; if(!ss) return;
+      const u=new SpeechSynthesisUtterance(text); u.lang=tag; u.rate=1;
+      const v=ss.getVoices().find(v=>v.lang.replace("_","-").toLowerCase().startsWith(lang)); if(v) u.voice=v;
+      ss.cancel(); ss.speak(u);
+    }catch(e){}
+  }
+  const announce=(key,n)=>say(String(n));  // only the number, spoken in the app language
+  function primeVoice(){ try{ if(!window.GymTTS && window.speechSynthesis){ const u=new SpeechSynthesisUtterance(" "); u.volume=0; speechSynthesis.speak(u); } }catch(e){} }
+
+  /* ---------- Colours ---------- */
+  const PRESETS = {
+    "Δίσκοι":   {"--bg":"#121416","--panel":"#1c1f22","--fg":"#eef0ee","--watch-bg":"#1c1f22","--watch-fg":"#f2c230","--c-watch":"#f2c230","--c-sets":"#2fae66","--c-rest":"#2f7fe0"},
+    "OLED":     {"--bg":"#000000","--panel":"#0b0b0b","--fg":"#ffffff","--watch-bg":"#000000","--watch-fg":"#ff3b30","--c-watch":"#ff3b30","--c-sets":"#30d158","--c-rest":"#0a84ff"},
+    "Ανοιχτό":  {"--bg":"#eceeea","--panel":"#ffffff","--fg":"#16191b","--watch-bg":"#16191b","--watch-fg":"#f2c230","--c-watch":"#f2c230","--c-sets":"#1d8a4e","--c-rest":"#1f63c4"},
+    "Ωκεανός":  {"--bg":"#0c1b2a","--panel":"#132a40","--fg":"#e6f1fa","--watch-bg":"#0f2336","--watch-fg":"#4fd1c5","--c-watch":"#4fd1c5","--c-sets":"#7bdc65","--c-rest":"#f6ad55"},
+    "Ροζ νέον": {"--bg":"#160f1c","--panel":"#221829","--fg":"#f7eefa","--watch-bg":"#221829","--watch-fg":"#ff4fb3","--c-watch":"#ff4fb3","--c-sets":"#b8f84a","--c-rest":"#39c6ff"},
+    "Στρατιωτικό":{"--bg":"#1a1d16","--panel":"#252a1f","--fg":"#e9ead9","--watch-bg":"#252a1f","--watch-fg":"#d9b44a","--c-watch":"#d9b44a","--c-sets":"#8fb35a","--c-rest":"#c97b3d"}
+  };
+  const EXTRA = {
+    "Δίσκοι":{"--c-total":"#e0413a","--c-int":"#b06ef0"},
+    "OLED":{"--c-total":"#ff9f0a","--c-int":"#bf5af2"},
+    "Ανοιχτό":{"--c-total":"#c8322b","--c-int":"#7d3fc4"},
+    "Ωκεανός":{"--c-total":"#fc8181","--c-int":"#90cdf4"},
+    "Ροζ νέον":{"--c-total":"#ffd23f","--c-int":"#c58cff"},
+    "Στρατιωτικό":{"--c-total":"#c4543a","--c-int":"#9fb7c9"}
+  };
+  for(const [n,x] of Object.entries(EXTRA)) Object.assign(PRESETS[n],x);
+  const EXTRA2 = {
+    "Δίσκοι":{"--c-work":"#ff7a1a","--c-break":"#2fc4b2"},
+    "OLED":{"--c-work":"#ff453a","--c-break":"#64d2ff"},
+    "Ανοιχτό":{"--c-work":"#d95a00","--c-break":"#138a7d"},
+    "Ωκεανός":{"--c-work":"#f6ad55","--c-break":"#68d391"},
+    "Ροζ νέον":{"--c-work":"#ff6b3d","--c-break":"#3dffc5"},
+    "Στρατιωτικό":{"--c-work":"#e08a3c","--c-break":"#7fae9a"}
+  };
+  for(const [n,x] of Object.entries(EXTRA2)) Object.assign(PRESETS[n],x);
+  const PN = {"Δίσκοι":"p_plates","OLED":"p_oled","Ανοιχτό":"p_light","Ωκεανός":"p_ocean","Ροζ νέον":"p_neon","Στρατιωτικό":"p_army"};
+  const DEFAULT = "Δίσκοι";
+  const root = document.documentElement;
+  const inputs = [...document.querySelectorAll("input[type=color]")];
+  let colors = {...PRESETS[DEFAULT]};
+  try{ const s = JSON.parse(store.get("gymColors")||"null"); if(s) colors = {...colors, ...s}; }catch(e){}
+
+  function lum(hex){ const n=parseInt(hex.slice(1),16); return (0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))/255; }
+  function apply(){
+    for(const [k,v] of Object.entries(colors)) root.style.setProperty(k,v);
+    root.style.colorScheme = lum(colors["--bg"]) > .55 ? "light" : "dark";
+    inputs.forEach(i => i.value = colors[i.dataset.var]);
+    document.querySelectorAll(".preset").forEach(b=>{
+      const p=PRESETS[b.dataset.name];
+      b.setAttribute("aria-pressed", Object.keys(p).every(k=>p[k].toLowerCase()===colors[k].toLowerCase()));
+    });
+    store.set("gymColors", JSON.stringify(colors));
+  }
+  const pWrap=$("presets");
+  for(const [name,p] of Object.entries(PRESETS)){
+    const b=document.createElement("button");
+    b.className="preset"; b.dataset.name=name;
+    b.style.setProperty("--p-bg",p["--bg"]); b.style.setProperty("--p-fg",p["--fg"]);
+    b.innerHTML=`<span data-i18n="${PN[name]}">${t(PN[name])}</span><span class="swatches"><i style="background:${p["--watch-fg"]}"></i><i style="background:${p["--c-sets"]}"></i><i style="background:${p["--c-rest"]}"></i></span>`;
+    b.onclick=()=>{ colors={...p}; apply(); };
+    pWrap.appendChild(b);
+  }
+  inputs.forEach(i => i.addEventListener("input", () => { colors[i.dataset.var]=i.value; apply(); }));
+  $("resetColors").onclick=()=>{ colors={...PRESETS[DEFAULT]}; apply(); };
+  const sheet=$("sheet");
+  const close=()=>{ sheet.hidden=true; $("openSettings").focus(); };
+  $("openSettings").onclick=()=>{ sheet.hidden=false; $("closeSettings").focus(); };
+  $("closeSettings").onclick=close; $("doneSettings").onclick=close;
+  sheet.addEventListener("click",e=>{ if(e.target===sheet) close(); });
+  document.addEventListener("keydown",e=>{ if(e.key==="Escape" && !sheet.hidden) close(); });
+  apply();
+
+  /* ---------- Sound, vibration, screen awake ---------- */
+  let actx = null;
+  function audio(){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==="suspended") actx.resume(); }catch(e){} }
+  function beep(freq=880, dur=.18, when=0){
+    if(!actx) return;
+    try{
+      const t=actx.currentTime+when, o=actx.createOscillator(), g=actx.createGain();
+      o.type="square"; o.frequency.value=freq;
+      g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.25,t+.01); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+      o.connect(g).connect(actx.destination); o.start(t); o.stop(t+dur+.02);
+    }catch(e){}
+  }
+  const buzz = p => { try{ navigator.vibrate && navigator.vibrate(p); }catch(e){} };
+  let lock=null;
+  async function keepAwake(){ try{ if(!lock && navigator.wakeLock){ lock=await navigator.wakeLock.request("screen"); lock.addEventListener("release",()=>lock=null);} }catch(e){} }
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible" && (sw.running||rest.running||iv.running||ab.running)) keepAwake(); });
+
+  /* ---------- Stopwatch ---------- */
+  const sw = { running:false, startAt:0, acc:0 };
+  const swEl=$("swTime"), watch=$("watch");
+  const swElapsed = () => sw.acc + (sw.running ? Date.now()-sw.startAt : 0);
+  function fmtSw(ms){
+    const t=Math.floor(ms/100), d=t%10, s=Math.floor(t/10), h=Math.floor(s/3600), m=Math.floor(s%3600/60);
+    return (h? h+":"+pad(m) : pad(m)) + ":" + pad(s%60) + "<small>." + d + "</small>";
+  }
+  function swButtons(){
+    $("swStart").disabled = sw.running;
+    $("swStart").textContent = (!sw.running && sw.acc>0) ? t("resume") : t("start");
+    $("swPause").disabled = !sw.running;
+    $("swStop").disabled = !sw.running && sw.acc===0;
+    watch.classList.toggle("running", sw.running);
+  }
+  $("swStart").onclick = () => {
+    audio(); keepAwake(); primeVoice();
+    const go=()=>{ sw.running=true; sw.startAt=Date.now(); swButtons(); beep(660,.1); };
+    if(sw.acc===0) startDelay("sw", t("workout_time"), go); else go();
+  };
+  $("swPause").onclick = () => { sw.acc=swElapsed(); sw.running=false; swButtons(); };
+  $("swStop").onclick  = () => { sw.running=false; sw.acc=0; swEl.innerHTML=fmtSw(0); swButtons(); };
+
+  /* ---------- Alerts and start delay ---------- */
+  const AL={ mode:"beep", last:5, every:1, d_sw:0, d_rest:0, d_iv:0, d_ab:0 };
+  try{ Object.assign(AL, JSON.parse(store.get("gymAlerts")||"{}")); }catch(e){}
+  const LIM={ last:[0,60], d_sw:[0,120], d_rest:[0,120], d_iv:[0,120], d_ab:[0,120] };
+  function saveAL(){ store.set("gymAlerts", JSON.stringify(AL)); }
+  function drawAL(){
+    document.querySelectorAll("#alMode [data-mode]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.mode===AL.mode)));
+    document.querySelectorAll("#alEvery [data-every]").forEach(b=>b.setAttribute("aria-pressed", String(+b.dataset.every===AL.every)));
+    for(const k in LIM){ const o=$("out-"+k); if(o) o.textContent=AL[k]+(k==="last"?"":"″"); }
+  }
+  /* Countdown alert for s seconds left: within the last AL.last seconds, every AL.every seconds */
+  function warn(s){
+    if(AL.mode==="off" || s<=0 || s>AL.last) return;
+    if((AL.last - s) % AL.every !== 0) return;
+    if(AL.mode==="voice") say(String(s), true); else beep(880,.12);
+  }
+  let gr=null;
+  function startDelay(key, name, go){
+    const D=AL["d_"+key]|0;
+    if(D<=0){ go(); return; }
+    cancelDelay();
+    const end=Date.now()+D*1000; let shown=-1;
+    $("grWhat").textContent=name; $("getReady").hidden=false;
+    const step=()=>{
+      const left=Math.ceil((end-Date.now())/1000);
+      if(left<=0){ cancelDelay(); go(); return; }
+      if(left!==shown){
+        shown=left; const n=$("grNum"); n.textContent=left; n.classList.remove("pop"); void n.offsetWidth; n.classList.add("pop");
+        warn(left);
+      }
+    };
+    gr=setInterval(step,100); step();
+  }
+  function cancelDelay(){ if(gr){ clearInterval(gr); gr=null; } $("getReady").hidden=true; }
+  $("grCancel").onclick=cancelDelay;
+  const alSheet=$("alertSheet");
+  const closeAlerts=()=>{ alSheet.hidden=true; $("alertsBtn").focus(); };
+  $("alertsBtn").onclick=()=>{ drawAL(); alSheet.hidden=false; $("closeAlerts").focus(); };
+  $("closeAlerts").onclick=closeAlerts; $("doneAlerts").onclick=closeAlerts;
+  alSheet.addEventListener("click",e=>{
+    if(e.target===alSheet){ closeAlerts(); return; }
+    const m=e.target.closest("[data-mode]"); if(m){ AL.mode=m.dataset.mode; audio(); if(AL.mode==="voice"){ primeVoice(); say("3",true); } else if(AL.mode==="beep") beep(880,.12); }
+    const ev=e.target.closest("[data-every]"); if(ev) AL.every=+ev.dataset.every;
+    const st=e.target.closest("[data-st]"); if(st){ const k=st.dataset.st; AL[k]=Math.max(LIM[k][0],Math.min(LIM[k][1],AL[k]+Number(st.dataset.d))); }
+    if(m||ev||st){ saveAL(); drawAL(); }
+  });
+  drawAL();
+
+  /* ---------- Sets ---------- */
+  let sets=0; const log=[];
+  function drawSets(){
+    $("setCount").textContent=sets;
+    $("setMinus").disabled = sets===0;
+    const ol=$("log"); ol.innerHTML="";
+    log.slice().reverse().forEach(e=>{
+      const li=document.createElement("li");
+      li.innerHTML=`<b>#${e.n}</b><span>${(t("at")?t("at")+" ":"")+e.at}</span><span class="num">${e.rest}</span>`;
+      ol.appendChild(li);
+    });
+    $("logEmpty").hidden = log.length>0;
+  }
+  $("setMinus").onclick=()=>{ if(sets>0){ sets--; log.pop(); drawSets(); } };
+  $("setReset").onclick=()=>{ sets=0; log.length=0; drawSets(); };
+
+  /* ---------- Rest countdown ---------- */
+  const rest={ len:90, running:false, endAt:0 };
+  const restBox=$("rest"), restEl=$("restTime");
+  const fmtRest = s => Math.floor(s/60)+":"+pad(s%60);
+  let lastBeep=-1;
+  function restButtons(){
+    $("restStart").disabled=rest.running;
+    $("restStop").disabled=!rest.running;
+    restBox.classList.toggle("running", rest.running);
+  }
+  function setLen(v){ rest.len=Math.max(1,Math.min(3600,v)); if(!rest.running) restEl.textContent=fmtRest(rest.len); store.set("restLen",rest.len); }
+  { const s=+store.get("restLen"); if(s) rest.len=s; }
+  restBox.addEventListener("click",e=>{
+    const b=e.target.closest("[data-rest]"); if(!b) return;
+    setLen(rest.len+Number(b.dataset.rest));
+  });
+  $("restStart").onclick=()=>{
+    audio(); keepAwake(); primeVoice();
+    announce("say_set", sets+1);
+    startDelay("rest", t("rest"), restGo);
+  };
+  function restGo(){
+    sets++;
+    const at = swElapsed() ? swEl.textContent.replace(/\.\d$/,"") : new Date().toLocaleTimeString(loc(),{hour:"2-digit",minute:"2-digit"});
+    log.push({n:sets, at, rest:fmtRest(rest.len)});
+    drawSets();
+    restBox.classList.remove("done");
+    rest.running=true; rest.endAt=Date.now()+rest.len*1000; lastBeep=-1;
+    restButtons(); beep(660,.1);
+  }
+  $("restStop").onclick=()=>{ rest.running=false; restEl.textContent=fmtRest(rest.len); restBox.classList.remove("done"); restButtons(); };
+
+  /* ---------- Interval: total + repeating segment ---------- */
+  const iv={ total:600, int:120, running:false, started:false, totalLeft:0, tEnd:0, iEnd:0, last:-1, round:1 };
+  { const t=+store.get("ivTotal"), i=+store.get("ivInt"); if(t) iv.total=t; if(i) iv.int=Math.min(i,iv.total); }
+  const ivBox=$("ivbox");
+  const rounds=()=>Math.ceil(iv.total/iv.int);
+  function ivDraw(){
+    if(iv.started) return;
+    $("ivTotal").textContent=fmtRest(iv.total);
+    $("ivInt").textContent=fmtRest(iv.int);
+    $("ivRound").textContent=`${t("round")} 1 / ${rounds()}`;
+  }
+  function ivButtons(){
+    $("ivStart").disabled=iv.running;
+    $("ivStart").textContent=(iv.started&&!iv.running)?t("resume"):t("start");
+    $("ivPause").disabled=!iv.running;
+    $("ivStop").disabled=!iv.started;
+    ivBox.querySelectorAll("[data-iv]").forEach(b=>b.disabled=iv.started);
+    ivBox.classList.toggle("running",iv.running);
+  }
+  function ivSet(total,int){
+    iv.total=Math.max(1,Math.min(7200,total));
+    iv.int=Math.max(1,Math.min(iv.total,int));
+    store.set("ivTotal",iv.total); store.set("ivInt",iv.int);
+    ivDraw();
+  }
+  ivBox.addEventListener("click",e=>{
+    const b=e.target.closest("[data-iv]"); if(!b||iv.started) return;
+    const d=Number(b.dataset.d);
+    if(b.dataset.iv==="total") ivSet(iv.total+d, iv.int); else ivSet(iv.total, iv.int+d);
+  });
+  let ivIntLeft=0;
+  $("ivStart").onclick=()=>{
+    audio(); keepAwake(); primeVoice();
+    if(!iv.started) startDelay("iv", t("total")+" / "+t("interval"), ivGo); else ivGo();
+  };
+  function ivGo(){
+    ivBox.classList.remove("done");
+    if(!iv.started){ iv.started=true; iv.totalLeft=iv.total*1000; ivIntLeft=iv.int*1000; iv.round=1; iv.last=-1; beep(660,.1); }
+    const now=Date.now(); iv.tEnd=now+iv.totalLeft; iv.iEnd=now+ivIntLeft;
+    iv.running=true; ivButtons();
+  }
+  $("ivPause").onclick=()=>{
+    const now=Date.now(); iv.totalLeft=Math.max(0,iv.tEnd-now); ivIntLeft=Math.max(0,iv.iEnd-now);
+    iv.running=false; ivButtons();
+  };
+  $("ivStop").onclick=()=>{ iv.running=false; iv.started=false; ivBox.classList.remove("done"); ivButtons(); ivDraw(); };
+  function ivTick(){
+    if(!iv.running) return;
+    const now=Date.now();
+    iv.totalLeft=Math.max(0,iv.tEnd-now);
+    if(iv.totalLeft<=0){
+      iv.running=false; iv.started=false; ivButtons();
+      $("ivTotal").textContent="0:00"; $("ivInt").textContent="0:00";
+      ivBox.classList.add("done");
+      beep(1100,.35); beep(1100,.35,.45); beep(1320,.8,.9);
+      buzz([500,150,500,150,800]);
+      setTimeout(()=>{ if(!iv.started){ ivBox.classList.remove("done"); ivDraw(); } },4000);
+      return;
+    }
+    if(iv.iEnd-now<=0){
+      iv.round++; iv.iEnd+=iv.int*1000; iv.last=-1;
+      beep(1100,.4); buzz(300);
+    }
+    const eff=Math.min(iv.iEnd-now, iv.totalLeft);
+    const s=Math.ceil(eff/1000);
+    if(s>0 && s!==iv.last){ iv.last=s; warn(s); }
+    $("ivTotal").textContent=fmtRest(Math.ceil(iv.totalLeft/1000));
+    $("ivInt").textContent=fmtRest(s);
+    $("ivRound").textContent=`${t("round")} ${iv.round} / ${rounds()}`;
+  }
+  ivDraw(); ivButtons();
+
+  /* ---------- Work / rest alternating ---------- */
+  const ab={ work:30, rest:15, phase:"work", running:false, started:false, left:0, end:0, last:-1, reps:0 };
+  { const w=+store.get("abWork"), r=+store.get("abRest"); if(w) ab.work=w; if(r) ab.rest=r; }
+  const abBox=$("abbox");
+  function abShow(phaseSecs){
+    const w = ab.started && ab.phase==="work" ? phaseSecs : ab.work;
+    const r = ab.started && ab.phase==="rest" ? phaseSecs : ab.rest;
+    $("abWork").textContent=fmtRest(w);
+    $("abRest").textContent=fmtRest(r);
+    $("abWorkTile").classList.toggle("active", ab.started && ab.phase==="work");
+    $("abBreakTile").classList.toggle("active", ab.started && ab.phase==="rest");
+    $("abReps").textContent=ab.reps;
+  }
+  function abButtons(){
+    $("abStart").disabled=ab.running;
+    $("abStart").textContent=(ab.started&&!ab.running)?t("resume"):t("start");
+    $("abPause").disabled=!ab.running;
+    $("abStop").disabled=!ab.started;
+    abBox.querySelectorAll("[data-ab]").forEach(b=>b.disabled=ab.started);
+  }
+  abBox.addEventListener("click",e=>{
+    const b=e.target.closest("[data-ab]"); if(!b||ab.started) return;
+    const k=b.dataset.ab;
+    ab[k]=Math.max(1,Math.min(3600,ab[k]+Number(b.dataset.d)));
+    store.set(k==="work"?"abWork":"abRest", ab[k]);
+    abShow();
+  });
+  $("abStart").onclick=()=>{
+    audio(); keepAwake(); primeVoice();
+    if(!ab.started) startDelay("ab", t("work")+" / "+t("brk"), abGo); else abGo();
+  };
+  function abGo(){
+    abBox.classList.remove("done");
+    if(!ab.started){ ab.started=true; ab.phase="work"; ab.left=ab.work*1000; ab.last=-1; beep(660,.1); abBump(); }
+    ab.end=Date.now()+ab.left; ab.running=true;
+    abButtons(); abShow(Math.ceil(ab.left/1000));
+  }
+  $("abPause").onclick=()=>{ ab.left=Math.max(0,ab.end-Date.now()); ab.running=false; abButtons(); };
+  $("abStop").onclick=()=>{ ab.running=false; ab.started=false; ab.reps=0; abButtons(); abShow(); };
+  /* Reps counter: 1 at Start, +1 at the start of every new work phase; Stop resets it */
+  function abBump(delay){
+    ab.reps++;
+    const m=$("abMid"); m.classList.remove("bump"); void m.offsetWidth; m.classList.add("bump");
+    $("abReps").textContent=ab.reps;
+    const n=ab.reps; if(delay) setTimeout(()=>announce("say_rep", n), delay); else announce("say_rep", n);
+  }
+  function abTick(){
+    if(!ab.running) return;
+    const now=Date.now();
+    let switched=false;
+    while(ab.end-now<=0){
+      if(ab.phase==="work"){
+        ab.phase="rest"; ab.end+=ab.rest*1000;
+      } else {
+        ab.phase="work"; ab.end+=ab.work*1000;
+        abBump(350);
+      }
+      switched=true;
+    }
+    if(switched){ ab.last=-1; beep(1100,.45); buzz(350); }
+    const s=Math.ceil((ab.end-now)/1000);
+    if(s>0 && s!==ab.last){ ab.last=s; warn(s); }
+    abShow(s);
+  }
+  abShow(); abButtons();
+
+  /* ---------- Pages ---------- */
+  function showPage(p){
+    $("pageTimer").hidden = p!=="timer"; $("pageLog").hidden = p!=="log";
+    $("tabTimer").setAttribute("aria-selected", p==="timer");
+    $("tabLog").setAttribute("aria-selected", p==="log");
+    store.set("gymTab", p);
+  }
+  $("tabTimer").onclick=()=>showPage("timer");
+  $("tabLog").onclick=()=>showPage("log");
+  showPage(store.get("gymTab")==="log" ? "log" : "timer");
+
+  /* ---------- Exercise log ---------- */
+  let entries=[]; try{ entries=JSON.parse(store.get("gymLog")||"[]"); }catch(e){}
+  const saveLog=()=>store.set("gymLog", JSON.stringify(entries));
+  const today=()=>{ const d=new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); };
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const fmtKg=n=>(Math.round(n*100)/100).toLocaleString(loc());
+  function fmtDate(iso,short){
+    const [y,m,d]=iso.split("-").map(Number);
+    return new Date(y,m-1,d).toLocaleDateString(loc(), short?{day:"numeric",month:"short"}:{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  }
+  const rowsEl=$("setRows");
+  function renumber(){ [...rowsEl.children].forEach((r,i)=>r.querySelector(".n").textContent=i+1); }
+  function addRow(reps="",kg=""){
+    const i=rowsEl.children.length+1, r=document.createElement("div");
+    r.className="setrow";
+    r.innerHTML=`<span class="n num">${i}</span><input class="num" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="${t("reps")}" value="${reps}"><input class="num" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0" aria-label="${t("kg_col")}" value="${kg}"><button class="x" aria-label="${t("remove_set")}">×</button>`;
+    r.querySelector(".x").onclick=()=>{ r.remove(); if(!rowsEl.children.length) addRow(); renumber(); };
+    rowsEl.appendChild(r);
+  }
+  function fillSets(sets){ rowsEl.innerHTML=""; sets.forEach(s=>addRow(s.reps,s.kg)); }
+  $("addSet").onclick=()=>{
+    const last=rowsEl.lastElementChild;
+    const [a,b]=last?[...last.querySelectorAll("input")].map(i=>i.value):["",""];
+    addRow(a,b);
+  };
+  function lastFor(name){
+    const n=name.trim().toLowerCase(); if(!n) return null;
+    return entries.filter(e=>e.name.toLowerCase()===n).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts)[0]||null;
+  }
+  $("exName").addEventListener("input",()=>{
+    const l=lastFor($("exName").value), p=$("exPrev");
+    if(!l){ p.hidden=true; return; }
+    p.hidden=false;
+    p.innerHTML=`${t("last_time")} (${fmtDate(l.date,true)}): ${l.sets.map(s=>s.reps+"×"+fmtKg(s.kg)).join(", ")} ${t("kg")} · <button class="link" id="usePrev">${t("use")}</button>`;
+    $("usePrev").onclick=()=>fillSets(l.sets);
+  });
+  let msgT;
+  function msg(t,err){ const m=$("exMsg"); m.textContent=t; m.classList.toggle("err",!!err); clearTimeout(msgT); msgT=setTimeout(()=>m.textContent="",3500); }
+  $("saveEx").onclick=()=>{
+    const name=$("exName").value.trim();
+    const sets=[...rowsEl.children].map(r=>{ const [a,b]=r.querySelectorAll("input"); return {reps:+a.value||0, kg:+b.value||0}; }).filter(s=>s.reps>0||s.kg>0);
+    if(!name){ msg(t("err_name"),true); $("exName").focus(); return; }
+    if(!sets.length){ msg(t("err_sets"),true); return; }
+    entries.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), ts:Date.now(), date:$("exDate").value||today(), name, sets});
+    saveLog(); renderHistory();
+    msg(t("saved")+name);
+    $("exName").value=""; $("exPrev").hidden=true; fillSets([{reps:"",kg:""}]);
+  };
+  function renderHistory(){
+    const h=$("history");
+    const names=[...new Set(entries.map(e=>e.name))].sort((a,b)=>a.localeCompare(b,lang));
+    $("exNames").innerHTML=names.map(n=>`<option value="${esc(n)}">`).join("");
+    if(!entries.length){
+      h.innerHTML=`<div class="empty-log"><b>${t("empty_title")}</b><br>${t("empty_body")}</div>`;
+      return;
+    }
+    const byDate={}; entries.forEach(e=>(byDate[e.date]=byDate[e.date]||[]).push(e));
+    h.innerHTML=Object.keys(byDate).sort().reverse().map(d=>{
+      const list=byDate[d].sort((a,b)=>a.ts-b.ts);
+      const vol=list.reduce((t,e)=>t+e.sets.reduce((s,x)=>s+x.reps*x.kg,0),0);
+      return `<div class="day"><div class="dayhead"><span>${fmtDate(d)}</span><span class="num">${list.length} ${t("n_ex")} · ${t("volume")} ${fmtKg(vol)} kg</span></div>`+
+        list.map(e=>`<article class="ex" data-id="${e.id}"><div class="exhead"><b>${esc(e.name)}</b><span class="num">${e.sets.length} ${t("sets_word")}</span></div><div class="chips">${e.sets.map((s,i)=>`<span class="chip num"><i>${i+1}</i>${s.reps} × ${fmtKg(s.kg)} kg</span>`).join("")}</div><div class="exact"><button class="link" data-act="again">${t("again")}</button><button class="link danger" data-act="del">${t("del")}</button></div></article>`).join("")+`</div>`;
+    }).join("");
+  }
+  $("history").addEventListener("click",e=>{
+    const b=e.target.closest("button[data-act]"); if(!b) return;
+    const id=b.closest(".ex").dataset.id, en=entries.find(x=>x.id===id); if(!en) return;
+    if(b.dataset.act==="again"){
+      $("exName").value=en.name; $("exDate").value=today(); fillSets(en.sets);
+      $("exName").dispatchEvent(new Event("input"));
+      window.scrollTo({top:0,behavior:"smooth"});
+    } else if(b.dataset.armed){
+      entries=entries.filter(x=>x.id!==id); saveLog(); renderHistory();
+    } else {
+      b.dataset.armed="1"; b.textContent=t("del_confirm");
+      setTimeout(()=>{ if(b.isConnected){ delete b.dataset.armed; b.textContent=t("del"); } },3000);
+    }
+  });
+  $("exDate").value=today(); fillSets([{reps:"",kg:""}]); renderHistory();
+
+  /* ---------- Language switching ---------- */
+  const langBtn=$("langBtn"), langMenu=$("langMenu");
+  langMenu.innerHTML = LANGS.map(([c,n])=>`<button role="menuitemradio" data-lang="${c}" aria-checked="false"><span>${n}</span><small>${c.toUpperCase()}</small></button>`).join("");
+  function applyLang(){
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang==="ar" ? "rtl" : "ltr";
+    document.querySelectorAll("[data-i18n]").forEach(el=>el.textContent=t(el.dataset.i18n));
+    document.querySelectorAll("[data-i18n-ph]").forEach(el=>el.placeholder=t(el.dataset.i18nPh));
+    document.querySelectorAll("[data-i18n-aria]").forEach(el=>el.setAttribute("aria-label",t(el.dataset.i18nAria)));
+    $("langCode").textContent = lang.toUpperCase();
+    langMenu.querySelectorAll("[data-lang]").forEach(b=>b.setAttribute("aria-checked", b.dataset.lang===lang));
+    swButtons(); restButtons(); drawSets(); ivDraw(); ivButtons(); abButtons(); renderHistory();
+    if(iv.started) $("ivRound").textContent=`${t("round")} ${iv.round} / ${rounds()}`;
+    $("exName").dispatchEvent(new Event("input"));
+  }
+  function closeLang(){ langMenu.hidden=true; langBtn.setAttribute("aria-expanded","false"); }
+  langBtn.onclick=e=>{ e.stopPropagation(); const open=langMenu.hidden; langMenu.hidden=!open; langBtn.setAttribute("aria-expanded", String(open)); if(open) (langMenu.querySelector('[aria-checked="true"]')||langMenu.firstChild).focus(); };
+  langMenu.addEventListener("click",e=>{ const b=e.target.closest("[data-lang]"); if(!b) return; lang=b.dataset.lang; store.set("gymLang",lang); applyLang(); closeLang(); langBtn.focus(); });
+  document.addEventListener("click",e=>{ if(!langMenu.hidden && !e.target.closest(".langwrap")) closeLang(); });
+  document.addEventListener("keydown",e=>{ if(e.key==="Escape" && !langMenu.hidden){ closeLang(); langBtn.focus(); } });
+  applyLang();
+  const voiceBtn=$("voiceBtn");
+  const drawVoice=()=>voiceBtn.setAttribute("aria-pressed", String(voiceOn));
+  voiceBtn.onclick=()=>{ voiceOn=!voiceOn; store.set("gymVoice", voiceOn?"1":"0"); drawVoice(); if(voiceOn){ primeVoice(); say(t("voice")); } };
+  drawVoice();
+  window.gymBack = () => {
+    if(!$("getReady").hidden){ cancelDelay(); return true; }
+    if(!alSheet.hidden){ closeAlerts(); return true; }
+    if(!sheet.hidden){ close(); return true; }
+    if(!langMenu.hidden){ closeLang(); return true; }
+    if(!$("pageLog").hidden){ showPage("timer"); return true; }
+    return false;
+  };
+
+  /* ---------- Loop ---------- */
+  function tick(){
+    ivTick();
+    abTick();
+    swEl.innerHTML=fmtSw(swElapsed());
+    if(rest.running){
+      const left=Math.max(0,Math.ceil((rest.endAt-Date.now())/1000));
+      restEl.textContent=fmtRest(left);
+      if(left>0 && left!==lastBeep){ lastBeep=left; warn(left); }
+      if(left===0){
+        rest.running=false; restButtons();
+        restBox.classList.add("done");
+        beep(1100,.35); beep(1100,.35,.45); beep(1320,.6,.9);
+        buzz([400,150,400,150,600]);
+        setTimeout(()=>{ if(!rest.running) restEl.textContent=fmtRest(rest.len); }, 4000);
+      }
+    }
+    setTimeout(tick, 50);
+  }
+  try{ if(navigator.audioSession) navigator.audioSession.type="playback"; }catch(e){}
+  if("serviceWorker" in navigator){ window.addEventListener("load",()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); }); }
+  setLen(rest.len); swButtons(); restButtons(); drawSets(); tick();
+})();
+</script>
+
+</body>
+</html>
